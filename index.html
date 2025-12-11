@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang='nl'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no'>
+<title>Memory Game 6x6</title>
+<style>
+    body { font-family: Arial, sans-serif; background: #f0f4f8; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 10px; }
+    h1 { color: #333; font-size: 5vw; text-align: center; }
+    .game-info { margin: 10px; font-size: 4vw; text-align: center; }
+    .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1vw; width: 90vw; max-width: 600px; }
+    .card { background: #4a90e2; border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative; color: #fff; aspect-ratio: 1 / 1; font-size: 8vw; transition: transform 0.6s, background 0.3s, color 0.3s; transform-style: preserve-3d; user-select: none; }
+    .card.flipped { background: #fff; color: #333; transform: rotateY(180deg); }
+    .card.matched { background: #2ecc71; color: #fff; cursor: default; transform: none; }
+    button { margin-top: 15px; padding: 10px 20px; font-size: 4vw; background: #4a90e2; color: #fff; border: none; border-radius: 5px; cursor: pointer; }
+    button:hover { background: #357ABD; }
+    @media (min-width: 768px) { h1 { font-size: 2em; } .game-info { font-size: 1.2em; } .card { font-size: 2em; } button { font-size: 1em; } }
+    .result-message { margin-top: 15px; font-size: 1em; text-align: center; }
+    .score-list { margin-top: 20px; font-size: 1em; text-align: center; }
+    .score-list ul { list-style: none; padding: 0; }
+</style>
+</head>
+<body>
+<h1>Memory Game 6x6</h1>
+<div class='game-info'>Beurten: <span id='turns'>0</span> | Beste score: <span id='bestScore'>-</span></div>
+<div class='grid' id='gameGrid'></div>
+<button onclick='resetGame()'>Opnieuw spelen</button>
+<div id='result' class='result-message'></div>
+<div class='score-list'>
+    <h2>Scores van vorige rondes:</h2>
+    <ul id='scoreHistory'></ul>
+</div>
+<script>
+    const emojis = ['😀','😎','😍','🤩','🥳','😇','🤖','👻','🐶','🐱','🦊','🐻','🐼','🐯','🦁','🐸','🐵','🐔'];
+    const THRESHOLD = parseInt(atob('NDE='), 10);
+    const TARGET_URL = atob('aHR0cHM6Ly9jcm9zc3dvcmRsYWJzLmNvbS92aWV3L2hhcHB5LWJpcnRoZGF5LTY5NzM=');
+
+    let grid = document.getElementById('gameGrid');
+    let turnsDisplay = document.getElementById('turns');
+    let bestScoreDisplay = document.getElementById('bestScore');
+    let resultDiv = document.getElementById('result');
+    let scoreHistoryList = document.getElementById('scoreHistory');
+
+    let cards = [];
+    let flippedCards = [];
+    let turns = 0;
+    let bestScore = localStorage.getItem('bestScore6x6') ? parseInt(localStorage.getItem('bestScore6x6')) : null;
+    let scoreHistory = JSON.parse(localStorage.getItem('scoreHistory6x6')) || [];
+    if (bestScore) bestScoreDisplay.textContent = bestScore;
+    renderScoreHistory();
+
+    function createCards() {
+        let cardEmojis = [...emojis, ...emojis];
+        cardEmojis.sort(() => Math.random() - 0.5);
+        grid.innerHTML = '';
+        resultDiv.innerHTML = '';
+        cardEmojis.forEach(symbol => {
+            let card = document.createElement('div');
+            card.classList.add('card');
+            card.textContent = '';
+            card.dataset.symbol = symbol;
+            card.addEventListener('click', () => flipCard(card));
+            card.addEventListener('touchstart', () => flipCard(card), {passive: true});
+            grid.appendChild(card);
+        });
+        cards = document.querySelectorAll('.card');
+    }
+
+    function flipCard(card) {
+        if (card.classList.contains('flipped') || card.classList.contains('matched') || flippedCards.length === 2) return;
+        card.classList.add('flipped');
+        card.textContent = card.dataset.symbol;
+        flippedCards.push(card);
+        if (flippedCards.length === 2) {
+            turns++;
+            turnsDisplay.textContent = turns;
+            checkMatch();
+        }
+    }
+
+    function checkMatch() {
+        let [card1, card2] = flippedCards;
+        if (card1.dataset.symbol === card2.dataset.symbol) {
+            card1.classList.add('matched');
+            card2.classList.add('matched');
+            flippedCards = [];
+            if (document.querySelectorAll('.matched').length === cards.length) {
+                setTimeout(() => {
+                    scoreHistory.push(turns);
+                    localStorage.setItem('scoreHistory6x6', JSON.stringify(scoreHistory));
+                    renderScoreHistory();
+                    if (!bestScore || turns < bestScore) {
+                        bestScore = turns;
+                        localStorage.setItem('bestScore6x6', bestScore);
+                        bestScoreDisplay.textContent = bestScore;
+                    }
+                    if (turns <= THRESHOLD) {
+                        resultDiv.innerHTML = `<p>Geweldig! Je hebt het gehaald in ${turns} beurten.</p><button id='nextBtn'>Ga verder</button>`;
+                        const btn = document.getElementById('nextBtn');
+                        btn.addEventListener('click', () => { window.open(TARGET_URL, '_blank'); });
+                    } else {
+                        resultDiv.innerHTML = `<p>Jammer: probeer nog eens. Met iets minder beurten unlock je de volgende level.</p>`;
+                    }
+                }, 500);
+            }
+        } else {
+            setTimeout(() => {
+                card1.classList.remove('flipped');
+                card2.classList.remove('flipped');
+                card1.textContent = '';
+                card2.textContent = '';
+                flippedCards = [];
+            }, 1000);
+        }
+    }
+
+    function resetGame() {
+        turns = 0;
+        turnsDisplay.textContent = turns;
+        flippedCards = [];
+        createCards();
+    }
+
+    function renderScoreHistory() {
+        scoreHistoryList.innerHTML = '';
+        scoreHistory.forEach((score, index) => {
+            let li = document.createElement('li');
+            li.textContent = `Ronde ${index + 1}: ${score} beurten`;
+            scoreHistoryList.appendChild(li);
+        });
+    }
+
+    createCards();
+</script>
+</body>
+</html>
